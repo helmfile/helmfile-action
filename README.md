@@ -39,7 +39,45 @@ Example with optional inputs
 
 - `exit-code` : Exit code of helmfile. Useful to handle diff `--detailed-exitcode`.
 - `helmfile-stdout` : Standard output of helmfile command.
-- `helmfile-stderr` : Error output of helmfile command.
+- `helmfile-stderr` : Error output of helmfile command. Empty unless the command failed — helmfile logs progress (e.g. `Building dependency ...`) to stderr even on success, and that noise is not surfaced here.
+- `helmfile-stdout-base64` : `helmfile-stdout`, base64-encoded.
+- `helmfile-stderr-base64` : `helmfile-stderr`, base64-encoded.
+
+See [Safe handling of outputs](#safe-handling-of-outputs) below before interpolating any of these into another step.
+
+### Safe handling of outputs
+
+Helmfile output can contain arbitrary chart-rendered content: quotes, newlines
+and shell metacharacters. Never interpolate the raw `helmfile-stdout` /
+`helmfile-stderr` outputs directly into a `run:` step — GitHub Actions bakes
+`${{ }}` expressions verbatim into the generated shell script, so any YAML
+diff containing e.g. `; More info: ...` is executed as shell commands and the
+step fails with `command not found` (exit code 127). Prefer one of:
+
+```yaml
+# 1. Pass the output through an environment variable (no interpolation):
+- name: Show diff
+  env:
+    HELMFILE_STDOUT: ${{ steps.helmfile.outputs.helmfile-stdout }}
+  run: printf '%s' "$HELMFILE_STDOUT"
+
+# 2. Use the base64 outputs when the value must go through an expression:
+- name: Decode diff
+  env:
+    HELMFILE_STDOUT_B64: ${{ steps.helmfile.outputs.helmfile-stdout-base64 }}
+  run: printf '%s' "$HELMFILE_STDOUT_B64" | base64 --decode
+```
+
+Use `base64 --decode` (not `-d`) so it works on both Linux (GNU coreutils) and
+macOS (BSD) runners.
+
+> [!NOTE]
+> The runner caps a single output value at ~1 MB, and base64 inflates content
+> by ~33%. For very large diffs, upload the value as an artifact instead of
+> passing it through outputs.
+
+The same applies when embedding the output in `github-script` or PR comments:
+use `core.getInput`/environment variables instead of `${{ }}`.
 
 ## Build action (for maintainer)
 

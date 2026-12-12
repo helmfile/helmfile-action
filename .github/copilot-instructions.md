@@ -88,7 +88,9 @@ src/
 ### Outputs
 - `exit-code` - Helmfile command exit code
 - `helmfile-stdout` - Standard output from helmfile
-- `helmfile-stderr` - Error output from helmfile
+- `helmfile-stderr` - Error output from helmfile (empty unless the command failed)
+- `helmfile-stdout-base64` - Standard output from helmfile, base64-encoded
+- `helmfile-stderr-base64` - Error output from helmfile, base64-encoded
 
 ### Installation Process
 1. Downloads and caches Helmfile binary from GitHub releases
