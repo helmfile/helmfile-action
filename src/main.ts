@@ -4,7 +4,7 @@ import {installHelm, installHelmPlugins} from './helm';
 import {installHelmfile, HelmfileInit} from './helmfile';
 import * as fs from 'fs';
 
-async function run(): Promise<void> {
+export async function run(): Promise<void> {
   let processExitCode = 0;
   let helmfileStdout = '';
   let helmfileStderr = '';
@@ -104,6 +104,14 @@ async function run(): Promise<void> {
     helmfileStdout = result.stdout;
     helmfileStderr = result.stderr;
 
+    // helmfile logs progress (e.g. "Building dependency ...") to stderr even
+    // when the command succeeds, so only surface stderr as an output when the
+    // command actually failed. Exit code 2 still counts as success here
+    // (helm-diff --detailed-exitcode: changes detected). See issue #267.
+    if (processExitCode === 0 || processExitCode === 2) {
+      helmfileStderr = '';
+    }
+
     if (processExitCode !== 0 && processExitCode !== 2) {
       throw new Error(
         `The process 'helmfile ${helmfileArgs}' failed with exit code ${processExitCode}`
@@ -115,7 +123,26 @@ async function run(): Promise<void> {
     core.setOutput('exit-code', processExitCode);
     core.setOutput('helmfile-stdout', helmfileStdout);
     core.setOutput('helmfile-stderr', helmfileStderr);
+    // helmfile output can contain arbitrary chart-rendered content (quotes,
+    // newlines, shell metacharacters). Interpolating the raw outputs into a
+    // `run:` step via ${{ }} makes the runner bake that content into the
+    // generated shell script verbatim, which fails the step with spurious
+    // errors (e.g. "command not found", exit code 127). See issue #516. The
+    // base64 variants below are always safe to interpolate; decode them in a
+    // later step instead of using the raw outputs directly.
+    core.setOutput(
+      'helmfile-stdout-base64',
+      Buffer.from(helmfileStdout, 'utf8').toString('base64')
+    );
+    core.setOutput(
+      'helmfile-stderr-base64',
+      Buffer.from(helmfileStderr, 'utf8').toString('base64')
+    );
   }
 }
 
-run();
+// Auto-run when executed as the action entrypoint (dist/index.js), but not
+// when the module is imported under Jest — tests drive run() explicitly.
+if (process.env.JEST_WORKER_ID === undefined) {
+  run();
+}

@@ -39,7 +39,11 @@ outputs:
   helmfile-stdout:
     description: 'Standard output of helmfile command'
   helmfile-stderr:
-    description: 'Error output of helmfile command'
+    description: 'Error output of helmfile command; empty unless the command failed'
+  helmfile-stdout-base64:
+    description: 'Standard output of helmfile command, base64-encoded (interpolation-safe)'
+  helmfile-stderr-base64:
+    description: 'Error output of helmfile command, base64-encoded (interpolation-safe)'
 runs:
   using: 'node24'
   main: 'dist/index.js'
